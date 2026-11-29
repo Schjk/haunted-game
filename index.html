@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>The Haunted Apartment</title>
+  <link rel="stylesheet" href="/src/styles/style.css" />
+</head>
+<body>
+  <div id="loading-screen">
+    <div class="loading-content">
+      <h1 class="game-title">THE HAUNTED APARTMENT</h1>
+      <p class="game-subtitle">SURVIVE THE NIGHT</p>
+      <div class="loading-bar-container">
+        <div class="loading-bar" id="loading-bar"></div>
+      </div>
+      <p class="loading-text" id="loading-text">Loading...</p>
+    </div>
+  </div>
+
+  <div id="start-screen" class="hidden">
+    <div class="start-content">
+      <h1 class="game-title">THE HAUNTED APARTMENT</h1>
+      <p class="game-subtitle">SURVIVE THE NIGHT</p>
+      <button id="start-button">START</button>
+    </div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <div id="error-screen" class="hidden">
+    <div class="error-content">
+      <h2>WebGL Not Available</h2>
+      <p>Your browser does not support WebGL, which is required to run this game.</p>
+      <p>Please try a modern browser such as Chrome, Firefox, or Edge.</p>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
