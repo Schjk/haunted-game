@@ -3,7 +3,6 @@ import { GHOST_STATES, GHOST_TYPES } from './GhostConfig.js';
 import { GHOST_EVENTS, GhostEventDispatcher } from './GhostEvents.js';
 import { GhostNavigation } from './GhostNavigation.js';
 import { GhostSpawner } from './GhostSpawner.js';
-import { MimicJumpscare } from './MimicJumpscare.js';
 
 export class GhostManager {
   constructor(scene, floorPlan, doorController, lighting, hud = null, camera = null) {
@@ -18,31 +17,28 @@ export class GhostManager {
     this.navigation = new GhostNavigation(this.floorPlan, this.doorController);
     this.spawner = new GhostSpawner(this.scene, this.navigation, this.events, this.floorPlan);
 
-    // Mimic scripted jumpscare entity (attached directly to player camera)
-    this.mimicJumpscare = null;
-    if (this.camera) {
-      this.mimicJumpscare = new MimicJumpscare(this.camera, this.scene, this.events, this.hud);
-    }
+    // Last player position tracking
+    this.lastPlayerPos = new THREE.Vector3(4.25, 0, 3.2);
+    this.lastPlayerRoom = 'Living Room';
 
     this.ghosts = [];
     this.isPlayerDead = false;
     this.activeGrabber = null;
+
+    // Mimic scare tracking
+    this.mimicLastTriggeredTime = -999; // Start negative so first scare can happen after safe period
+    this.mimicCooldown = 120; // 120 seconds between scares
+    this.mimicSafePeriod = 60; // First 60 seconds safe
 
     this.initEventListeners();
   }
 
   setCamera(camera) {
     this.camera = camera;
-    if (!this.mimicJumpscare && this.camera) {
-      this.mimicJumpscare = new MimicJumpscare(this.camera, this.scene, this.events, this.hud);
-    }
   }
 
   setHUD(hud) {
     this.hud = hud;
-    if (this.mimicJumpscare) {
-      this.mimicJumpscare.setHUD(hud);
-    }
   }
 
   initEventListeners() {
@@ -56,11 +52,6 @@ export class GhostManager {
 
     this.events.on(GHOST_EVENTS.GHOST_GRABBING, (data) => {
       this.activeGrabber = data.ghost;
-    });
-
-    // Future audio hook ready for Phase 7 sound integration
-    this.events.on(GHOST_EVENTS.MIMIC_JUMPSCARE, (data) => {
-      this.triggerSupernaturalFlicker();
     });
   }
 
@@ -81,16 +72,72 @@ export class GhostManager {
     }, 90);
   }
 
-  // Developer test trigger for The Mimic jumpscare
-  triggerMimicJumpscare(forced = true) {
-    if (this.mimicJumpscare) {
-      const ok = this.mimicJumpscare.trigger(forced, 'manual');
-      if (ok && this.hud) {
-        this.hud.showNotification('[DEV] Triggered The Mimic jumpscare', 2000);
+  // Developer test trigger for The Mimic jumpscare - requires forced flag
+  triggerMimicJumpscare(forced = false) {
+    // When forced, bypass safe period and cooldown
+    if (!forced) {
+      // Check if Mimic can trigger naturally
+      if (this.spawner.survivalTime < this.mimicSafePeriod) {
+        if (this.hud) {
+          this.hud.showNotification(`[DEV] Safe period active (${(this.mimicSafePeriod - this.spawner.survivalTime).toFixed(0)}s remaining)`, 2000);
+        }
+        return false;
       }
-      return ok;
+
+      const secondsUntilNext = this.mimicLastTriggeredTime + this.mimicCooldown - this.spawner.survivalTime;
+      if (secondsUntilNext > 0) {
+        if (this.hud) {
+          this.hud.showNotification(`[DEV] Mimic cooldown active (${secondsUntilNext.toFixed(0)}s remaining)`, 2000);
+        }
+        return false;
+      }
     }
-    return false;
+
+    // Trigger the scare
+    this.mimicLastTriggeredTime = this.spawner.survivalTime;
+
+    if (this.hud) {
+      this.hud.showNotification('Something is watching...', 2000);
+    }
+
+    // Apply subtle effects
+    this.triggerSubtleMimicEffect();
+
+    return true;
+  }
+
+  // Subtle Mimic effects - short, atmospheric, not overpowering
+  triggerSubtleMimicEffect() {
+    // Flicker lights briefly
+    if (this.lighting) {
+      const originalLiving = this.lighting.livingLight?.intensity;
+      const originalHall = this.lighting.hallLight1?.intensity;
+
+      let flickers = 0;
+      const flickerInterval = setInterval(() => {
+        if (this.lighting.livingLight) {
+          this.lighting.livingLight.intensity = flickers % 2 === 0 ? 0.15 : 0.8;
+        }
+        if (this.lighting.hallLight1) {
+          this.lighting.hallLight1.intensity = flickers % 2 === 0 ? 0.1 : 0.55;
+        }
+        flickers++;
+        if (flickers > 3) {
+          clearInterval(flickerInterval);
+          if (originalLiving !== undefined && this.lighting.livingLight) {
+            this.lighting.livingLight.intensity = originalLiving;
+          }
+          if (originalHall !== undefined && this.lighting.hallLight1) {
+            this.lighting.hallLight1.intensity = originalHall;
+          }
+        }
+      }, 150);
+    }
+
+    // Show notification
+    if (this.hud) {
+      this.hud.showNotification('Shadow passes by...', 2500);
+    }
   }
 
   // Developer manual spawn command for roaming entities
@@ -119,9 +166,6 @@ export class GhostManager {
     }
     this.ghosts = [];
     this.activeGrabber = null;
-    if (this.mimicJumpscare) {
-      this.mimicJumpscare.end();
-    }
     if (this.hud) {
       this.hud.showNotification('[DEV] Cleared all entities', 2000);
     }
@@ -133,21 +177,19 @@ export class GhostManager {
     this.lastPlayerPos = player.physics.position;
     this.lastPlayerRoom = this.floorPlan.getCurrentRoom(this.lastPlayerPos);
 
-    // 1. Update The Mimic Jumpscare Entity & Camera Shake
-    if (this.mimicJumpscare) {
-      this.mimicJumpscare.update(dt, player);
-    }
+    // Check for Mimic scare opportunity
+    this.checkMimicOpportunity(player, dt);
 
     const playerPos = this.lastPlayerPos;
     const playerRoom = this.lastPlayerRoom;
 
-    // 2. Spawner check for roaming entities (Wanderer & Nightmare)
+    // Spawner check for roaming entities (Wanderer & Nightmare)
     const spawnRequest = this.spawner.update(dt, this.ghosts, playerPos, playerRoom);
     if (spawnRequest) {
       this.spawnGhost(spawnRequest.type, spawnRequest.spawnPos);
     }
 
-    // 3. Update all active roaming ghosts
+    // Update all active roaming ghosts
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       const ghost = this.ghosts[i];
 
@@ -159,13 +201,51 @@ export class GhostManager {
 
       ghost.update(dt, playerPos, playerRoom);
 
-      // 4. Check for Grab & Player Death
+      // Check for Grab & Player Death
       if (ghost.state === GHOST_STATES.GRABBING) {
         const dist = ghost.position.distanceTo(playerPos);
         if (dist <= ghost.config.grabRange + 0.35 && ghost.grabTimer >= 0.4) {
           this.triggerPlayerDeath(player, ghost, gameState);
           break;
         }
+      }
+    }
+  }
+
+  // Check if Mimic should trigger based on timing and player state
+  checkMimicOpportunity(player, dt) {
+    // Skip if Mimic just triggered recently
+    if (this.spawner.survivalTime < this.mimicLastTriggeredTime + 2) {
+      return;
+    }
+
+    // Skip if player is in danger state
+    if (player.controller.isPaused) return;
+
+    // Check if player is being chased or grabbed
+    let playerInDanger = false;
+    for (const ghost of this.ghosts) {
+      if (ghost.state === GHOST_STATES.PURSUING || ghost.state === GHOST_STATES.GRABBING) {
+        playerInDanger = true;
+        break;
+      }
+    }
+    if (playerInDanger) return;
+
+    // Check if safe period has passed
+    if (this.spawner.survivalTime < this.mimicSafePeriod) return;
+
+    // Check if cooldown has passed
+    const secondsSinceLast = this.spawner.survivalTime - this.mimicLastTriggeredTime;
+    if (secondsSinceLast < this.mimicCooldown) return;
+
+    // 18% chance to trigger Mimic when all conditions are met
+    if (Math.random() < 0.18) {
+      this.mimicLastTriggeredTime = this.spawner.survivalTime;
+      this.triggerSubtleMimicEffect();
+
+      if (this.hud) {
+        this.hud.showNotification('A chilling presence lingers...', 3000);
       }
     }
   }
@@ -204,6 +284,9 @@ export class GhostManager {
     this.activeGrabber = null;
     this.spawner.spawnTimer = this.spawner.settings.initialEncounterDelay;
 
+    // Reset Mimic tracking
+    this.mimicLastTriggeredTime = -999;
+
     // Respawn player in Living Room
     if (player) {
       player.spawn(4.25, 3.2, Math.PI);
@@ -217,11 +300,17 @@ export class GhostManager {
   }
 
   getDebugInfo() {
+    const secondsSinceLast = this.spawner.survivalTime - this.mimicLastTriggeredTime;
+    const secondsUntilNext = Math.max(0, this.mimicCooldown - secondsSinceLast);
     return {
       activeCount: this.ghosts.length,
       survivalTime: Math.round(this.spawner.survivalTime),
       spawnTimer: Math.max(0, Math.round(this.spawner.spawnTimer)),
-      mimicCooldown: this.mimicJumpscare ? Math.round(this.mimicJumpscare.cooldown) : 0,
+      mimic: {
+        lastTriggered: Math.round(this.mimicLastTriggeredTime),
+        nextAllowedIn: Math.round(secondsUntilNext),
+        safePeriodRemaining: Math.max(0, this.mimicSafePeriod - this.spawner.survivalTime),
+      },
       ghosts: this.ghosts.map((g) => ({
         type: g.type,
         state: g.state,

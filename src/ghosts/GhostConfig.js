@@ -19,18 +19,22 @@ export const GHOST_TYPES = {
 };
 
 export const GHOST_CONFIG = {
-  // Spawner Settings for Encounter Cycles
+  // Spawner Settings for Encounter Cycles (Phase 6 updated)
   spawner: {
     initialEncounterDelay: 5.0,  // First ghost appears 5 seconds after starting
     minSpawnInterval: 14.0,      // Each subsequent time cycle fires every 14-18 seconds
     maxActiveGhosts: 2,          // Maximum concurrent roaming entities (Wanderer + Nightmare)
-    minSpawnDistance: 5.0,       // Minimum meters from player (allows any adjacent room)
+    minSpawnDistance: 12.0,      // Minimum 12 meters from player (Phase 6 fair spawning)
     spawnWarningDuration: 2.5,   // Flicker duration before manifestation
+    spawnCooldown: 3.0,          // Seconds between normal ghost spawns
   },
 
-  // Mimic Jumpscare System Settings
+  // Mimic Jumpscare System Settings (Phase 6 Director)
   mimicJumpscare: {
-    minInterval: 30.0,           // minimum seconds between natural jumpscares
+    initialDelay: 60.0,          // 60-second safe period at game start (Phase 6)
+    minCooldown: 20.0,           // Minimum 20 seconds between scares (Phase 6)
+    maxCooldown: 30.0,           // Maximum 30 seconds between scares (Phase 6)
+    minInterval: 30.0,           // Legacy: minimum seconds between natural jumpscares
     chanceOnObjectExamine: 0.35, // Chance when examining cursed rotary telephone
     duration: 1.35,              // jumpscare screen presence duration
     cameraShakeIntensity: 0.045, // controlled trauma shake

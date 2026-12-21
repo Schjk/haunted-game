@@ -14,6 +14,12 @@ export class GhostSpawner {
     this.spawnTimer = this.settings.initialEncounterDelay; // 5.0s initial delay
     this.cycleIndex = 0; // Alternates through all 3 ghosts across time cycles
 
+    // Mimic Director state (Phase 6 fix)
+    this.mimicSafePeriod = GHOST_CONFIG.mimicJumpscare.initialDelay; // 60s safe period
+    this.mimicMinInterval = 120; // 120 seconds minimum between scares
+    this.mimicNextAllowedTime = this.mimicSafePeriod; // First allowed after 60s
+    this.mimicChance = 0.18; // 18% chance when opportunity exists
+
     // 22 distributed spawn zones covering every room in the apartment
     this.spawnZones = [
       // 1. Living Room
@@ -120,56 +126,85 @@ export class GhostSpawner {
     return new THREE.Vector3(-1.5, 0, 4.5);
   }
 
-  // Alternates through ALL THREE GHOSTS in sequence: Wanderer -> Nightmare -> Mimic -> ...
+  // Alternates between WANDERER and NIGHTMARE only - Mimic is controlled separately
   chooseGhostType(activeGhosts = []) {
-    const rotation = [
-      GHOST_TYPES.WANDERER,
-      GHOST_TYPES.NIGHTMARE,
-      GHOST_TYPES.MIMIC,
-    ];
-
-    let chosen = rotation[this.cycleIndex % rotation.length];
+    let type = (this.cycleIndex % 2 === 0) ? GHOST_TYPES.WANDERER : GHOST_TYPES.NIGHTMARE;
     this.cycleIndex++;
 
-    // If Wanderer is chosen but already roaming, switch to Nightmare to maximize diversity
     const hasWanderer = activeGhosts.some((g) => g.type === GHOST_TYPES.WANDERER);
     const hasNightmare = activeGhosts.some((g) => g.type === GHOST_TYPES.NIGHTMARE);
 
-    if (chosen === GHOST_TYPES.WANDERER && hasWanderer && !hasNightmare) {
-      chosen = GHOST_TYPES.NIGHTMARE;
-    } else if (chosen === GHOST_TYPES.NIGHTMARE && hasNightmare && !hasWanderer) {
-      chosen = GHOST_TYPES.WANDERER;
+    if (type === GHOST_TYPES.WANDERER && hasWanderer && !hasNightmare) {
+      type = GHOST_TYPES.NIGHTMARE;
+    } else if (type === GHOST_TYPES.NIGHTMARE && hasNightmare && !hasWanderer) {
+      type = GHOST_TYPES.WANDERER;
     }
 
-    return chosen;
+    return type;
   }
 
   update(dt, activeGhosts = [], playerPos, playerRoom) {
     this.survivalTime += dt;
     this.spawnTimer -= dt;
 
+    // Initialize Mimic timer if not set (Phase 6 fix)
+    if (this.mimicNextAllowedTime === undefined) {
+      this.mimicNextAllowedTime = 60; // First allowed after 60 seconds
+    }
+
     if (this.spawnTimer <= 0) {
       // Reset timer for next cycle (14 to 18 seconds)
       this.spawnTimer = this.settings.minSpawnInterval + Math.random() * 4.0;
 
+      // Spawn only WANDERER or NIGHTMARE - Mimic is handled separately
       const type = this.chooseGhostType(activeGhosts);
-
-      // 1. If The Mimic is selected in this cycle: trigger jumpscare event
-      if (type === GHOST_TYPES.MIMIC) {
-        return { type: GHOST_TYPES.MIMIC, spawnPos: playerPos.clone() };
-      }
-
-      // 2. If roaming ghost (The Wanderer or The Nightmare):
       const roamingCount = activeGhosts.filter((g) => g.type !== GHOST_TYPES.MIMIC).length;
+
       if (roamingCount < this.settings.maxActiveGhosts) {
         const spawnPos = this.findValidSpawnPoint(playerPos, playerRoom, activeGhosts);
         return { type, spawnPos };
       } else {
-        // If 2 roaming ghosts are already roaming, trigger The Mimic to maintain the encounter cycle!
-        return { type: GHOST_TYPES.MIMIC, spawnPos: playerPos.clone() };
+        return null;
       }
     }
 
     return null;
+  }
+
+  // Check if Mimic should trigger (called by GhostManager)
+  // Returns true if Mimic scare should happen, false otherwise
+  shouldTriggerMimic(playerIsInDanger) {
+    // Never trigger during first 60 seconds
+    if (this.survivalTime < 60) {
+      return false;
+    }
+
+    // Never trigger if player is in danger (being chased, grabbed, etc.)
+    if (playerIsInDanger) {
+      return false;
+    }
+
+    // Never trigger if cooldown hasn't passed (120 seconds minimum)
+    if (this.survivalTime < this.mimicNextAllowedTime) {
+      return false;
+    }
+
+    // 18% chance when conditions are right
+    return Math.random() < 0.18;
+  }
+
+  // Called after a Mimic scare triggers to reset the cooldown
+  onMimicTriggered() {
+    // Set next allowed time to 120 seconds from now
+    this.mimicNextAllowedTime = this.survivalTime + 120;
+  }
+
+  // Get debug info for Mimic
+  getMimicDebugInfo() {
+    return {
+      survivalTime: this.survivalTime,
+      nextAllowedTime: this.mimicNextAllowedTime,
+      secondsUntilNext: Math.max(0, this.mimicNextAllowedTime - this.survivalTime),
+    };
   }
 }

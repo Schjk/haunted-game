@@ -50,6 +50,45 @@ export class HUD {
     this.domElement.appendChild(this.infoBox);
     this.roomBadge = document.getElementById('hud-room-badge');
 
+    // 4b. SURVIVAL STATS HUD (Top-Right) - Phase 6
+    this.survivalStatsContainer = document.createElement('div');
+    this.survivalStatsContainer.id = 'hud-survival-stats';
+    this.survivalStatsContainer.innerHTML = `
+      <div class="survival-stat health">
+        <span class="stat-label">HEALTH</span>
+        <div class="stat-bar-container">
+          <div class="stat-bar health-bar" id="health-bar" style="width: 100%"></div>
+        </div>
+        <span class="stat-value" id="health-value">100</span>
+      </div>
+      <div class="survival-stat stamina">
+        <span class="stat-label">STAMINA</span>
+        <div class="stat-bar-container">
+          <div class="stat-bar stamina-bar" id="stamina-bar" style="width: 100%"></div>
+        </div>
+        <span class="stat-value" id="stamina-value">100</span>
+      </div>
+      <div class="survival-stat battery">
+        <span class="stat-label">LIGHT</span>
+        <div class="stat-bar-container">
+          <div class="stat-bar battery-bar" id="battery-bar" style="width: 100%"></div>
+        </div>
+        <span class="stat-value" id="battery-value">100</span>
+      </div>
+      <div class="survival-stat pulse">
+        <span class="stat-label">PULSE</span>
+        <div class="stat-bar-container">
+          <div class="stat-bar pulse-bar" id="pulse-bar" style="width: 100%"></div>
+        </div>
+        <span class="stat-value" id="pulse-value">100</span>
+      </div>
+      <div class="survival-inventory">
+        <div class="inventory-item"><span class="inventory-icon">+</span><span id="medikit-count">2</span> Medikit</div>
+        <div class="inventory-item"><span class="inventory-icon">⚡</span><span id="battery-count">1</span> Battery</div>
+      </div>
+    `;
+    this.domElement.appendChild(this.survivalStatsContainer);
+
     // 5. Pause Menu Overlay with Settings
     this.pauseOverlay = document.createElement('div');
     this.pauseOverlay.id = 'hud-pause-overlay';
@@ -291,6 +330,40 @@ export class HUD {
 
   isDebugActive() {
     return this.debugVisible;
+  }
+
+  updateSurvivalStats(data) {
+    if (!data) return;
+
+    // Update Health Bar
+    const healthBar = document.getElementById('health-bar');
+    const healthValue = document.getElementById('health-value');
+    if (healthBar) healthBar.style.width = `${data.healthPercent || 0}%`;
+    if (healthValue) healthValue.textContent = Math.round(data.health || 0);
+
+    // Update Stamina Bar
+    const staminaBar = document.getElementById('stamina-bar');
+    const staminaValue = document.getElementById('stamina-value');
+    if (staminaBar) staminaBar.style.width = `${data.staminaPercent || 0}%`;
+    if (staminaValue) staminaValue.textContent = Math.round(data.stamina || 0);
+
+    // Update Battery Bar
+    const batteryBar = document.getElementById('battery-bar');
+    const batteryValue = document.getElementById('battery-value');
+    if (batteryBar) batteryBar.style.width = `${data.batteryPercent || 0}%`;
+    if (batteryValue) batteryValue.textContent = Math.round(data.battery || 0);
+
+    // Update Pulse Bar
+    const pulseBar = document.getElementById('pulse-bar');
+    const pulseValue = document.getElementById('pulse-value');
+    if (pulseBar) pulseBar.style.width = `${data.pulseChargePercent || 0}%`;
+    if (pulseValue) pulseValue.textContent = Math.round(data.pulseCharge || 0);
+
+    // Update Inventory Counts
+    const medikitCount = document.getElementById('medikit-count');
+    const batteryCount = document.getElementById('battery-count');
+    if (medikitCount) medikitCount.textContent = data.medikitCount || 0;
+    if (batteryCount) batteryCount.textContent = data.batteryCount || 0;
   }
 
   updateDebug(data) {

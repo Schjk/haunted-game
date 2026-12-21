@@ -45,6 +45,13 @@ export class GhostBase {
     // Grab & Attack
     this.grabTimer = 0;
     this.grabDuration = 0.8; // Brief reaction window before death
+
+    // Stuck Detection & Recovery (Phase 6)
+    this.stuckTimer = 0;
+    this.stuckThreshold = 2.5; // Seconds of no movement before stuck
+    this.stuckRecoveryCooldown = 0;
+    this.lastRecoveryTime = 0;
+    this.lastRecoveryPos = this.position.clone();
   }
 
   setState(newState) {
@@ -111,6 +118,53 @@ export class GhostBase {
     return new THREE.Vector3(this.position.x, 1.6, this.position.z);
   }
 
+  // Stuck detection and recovery (Phase 6)
+  updateStuckDetection(dt, oldPos) {
+    const distMoved = Math.hypot(this.position.x - oldPos.x, this.position.z - oldPos.z);
+
+    if (distMoved > 0.05) {
+      // Made progress
+      this.stuckTimer = 0;
+      this.lastRecoveryPos.copy(this.position);
+    } else {
+      // No progress
+      this.stuckTimer += dt;
+
+      if (this.stuckTimer >= this.stuckThreshold && this.stuckRecoveryCooldown <= 0) {
+        // Ghost is stuck - attempt recovery
+        this.recoverFromStuck();
+      }
+    }
+
+    if (this.stuckRecoveryCooldown > 0) {
+      this.stuckRecoveryCooldown -= dt;
+    }
+  }
+
+  recoverFromStuck() {
+    // Pick a random direction to try moving
+    const recoveryAngle = Math.random() * Math.PI * 2;
+    const recoveryDist = 1.0;
+    const recoveryPos = new THREE.Vector3(
+      this.position.x + Math.cos(recoveryAngle) * recoveryDist,
+      0,
+      this.position.z + Math.sin(recoveryAngle) * recoveryDist
+    );
+
+    // Check if recovery position is valid
+    if (!this.floorPlan.checkCollision(recoveryPos, this.radius)) {
+      this.position.copy(recoveryPos);
+      this.stuckTimer = 0;
+      this.stuckRecoveryCooldown = 1.0; // Cooldown before next recovery attempt
+    } else {
+      // Recalculate path to escape
+      this.path = this.navigation.findPath(this.position, this.navigation.getRandomNode(this.currentRoom).pos);
+      this.waypointIdx = 0;
+      this.stuckTimer = 0;
+      this.stuckRecoveryCooldown = 2.0;
+    }
+  }
+
   // Move along calculated waypoint path
   followPath(speed, dt) {
     if (this.path.length === 0 || this.waypointIdx >= this.path.length) {
@@ -126,6 +180,9 @@ export class GhostBase {
         return true; // Finished path
       }
     }
+
+    // Store old position for stuck detection
+    const oldPos = this.position.clone();
 
     // Direction to next waypoint
     const nextWP = this.path[this.waypointIdx];
@@ -163,6 +220,9 @@ export class GhostBase {
         }
       }
     }
+
+    // Check if stuck (Phase 6)
+    this.updateStuckDetection(dt, oldPos);
 
     return false;
   }
