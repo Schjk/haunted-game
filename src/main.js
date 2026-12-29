@@ -1,48 +1,39 @@
 import { Game } from './game.js';
-import { LoadingManager } from './systems/LoadingManager.js';
-import { GameState, STATES } from './systems/GameState.js';
-
-const state = new GameState();
-const loader = new LoadingManager();
 
 const loadingScreen = document.getElementById('loading-screen');
 const startScreen = document.getElementById('start-screen');
 const errorScreen = document.getElementById('error-screen');
+const bar = document.getElementById('loading-bar');
+const text = document.getElementById('loading-text');
 const canvas = document.getElementById('game-canvas');
-const startButton = document.getElementById('start-button');
+const startBtn = document.getElementById('start-button');
 
-function checkWebGL() {
+function hasWebGL() {
   try {
-    const testCanvas = document.createElement('canvas');
-    const ok =
-      !!testCanvas.getContext('webgl2') ||
-      !!testCanvas.getContext('webgl');
-    return ok;
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
   } catch {
     return false;
   }
 }
 
 async function boot() {
-  if (!checkWebGL()) {
+  if (!hasWebGL()) {
     loadingScreen.classList.add('hidden');
     errorScreen.classList.remove('hidden');
     return;
   }
 
   const game = new Game(canvas);
-  game.state = state;
-  game.init();
+  await game.init((pct, msg) => {
+    if (bar) bar.style.width = `${Math.round(pct * 100)}%`;
+    if (text) text.textContent = msg;
+  });
 
-  await loader.simulateLoading();
-
-  state.set(STATES.START_SCREEN);
   loadingScreen.classList.add('hidden');
   startScreen.classList.remove('hidden');
 
-  startButton.addEventListener('click', () => {
-    state.set(STATES.PLAYING);
-    startScreen.classList.add('hidden');
+  startBtn?.addEventListener('click', () => {
     game.start();
   });
 }

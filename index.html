@@ -6,36 +6,217 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>The Haunted Apartment</title>
+  <title>Blackwood Manor — Horror Estate</title>
   <link rel="stylesheet" href="/src/styles/style.css" />
 </head>
 <body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading Screen -->
   <div id="loading-screen">
-    <div class="loading-content">
-      <h1 class="game-title">THE HAUNTED APARTMENT</h1>
-      <p class="game-subtitle">SURVIVE THE NIGHT</p>
+    <div class="overlay-card">
+      <div class="eyebrow">ESTATE ARCHIVE • 1894</div>
+      <h1 class="game-title">BLACKWOOD MANOR</h1>
+      <p class="game-subtitle">THE BLACKWOOD RECKONING</p>
       <div class="loading-bar-container">
         <div class="loading-bar" id="loading-bar"></div>
       </div>
-      <p class="loading-text" id="loading-text">Loading...</p>
+      <p class="loading-text" id="loading-text">Loading compressed 3D assets...</p>
     </div>
   </div>
 
+  <!-- Start Screen -->
   <div id="start-screen" class="hidden">
     <div class="start-content">
-      <h1 class="game-title">THE HAUNTED APARTMENT</h1>
-      <p class="game-subtitle">SURVIVE THE NIGHT</p>
-      <button id="start-button">START</button>
+      <div class="eyebrow">STORY CAMPAIGN • 4 CHAPTERS</div>
+      <h1 class="game-title">BLACKWOOD MANOR</h1>
+      <p class="game-subtitle">CLARA NEVER CAME HOME. BREAK THE 1894 SEAL.</p>
+      <div class="start-btns">
+        <button id="start-button" class="primary-btn">ENTER THE ESTATE</button>
+        <button id="fullscreen-btn" class="secondary-btn" title="Fullscreen">⛶</button>
+      </div>
+      <p class="start-hint">WASD Move • Shift Sprint • C Crouch • E Interact • F Light • J Journal • H Medikit • B Battery</p>
+      <p class="credits-line">Free 3D models: Poly Haven (CC0), Quaternius / KayKit via models.codelove.in (CC0), PurplePoint, ceeleste, Bento &amp; PolyGoreStudio (CC BY 4.0) + Custom Blender Assets</p>
     </div>
   </div>
 
-  <canvas id="game-canvas"></canvas>
+  <!-- Active Gameplay HUD -->
+  <div id="hud" class="hidden">
+    <div id="damage-vignette"></div>
+    <div id="danger-vignette"></div>
+    <div id="threat-arrow" class="hidden">▲</div>
+    <div id="crosshair"></div>
+    <div id="interact-prompt" class="hidden"></div>
+    <div id="notification" class="hidden"></div>
 
-  <div id="error-screen" class="hidden">
-    <div class="error-content">
+    <!-- Top-center Diegetic Story Objective Compass -->
+    <div id="compass-bar">
+      <span id="compass-arrow">▲</span>
+      <span id="compass-label">Clara's Letter (Foyer)</span>
+      <span id="compass-dist">20m</span>
+    </div>
+
+    <!-- Ritual Progress Channel -->
+    <div id="ritual-bar" class="hidden">
+      <div class="ritual-title">BREAKING THE BLACKWOOD SEAL...</div>
+      <div class="bar"><div id="ritual-fill" class="bar-fill ritual"></div></div>
+    </div>
+
+    <!-- Top-left Location & Story Objective -->
+    <div class="hud-top-left">
+      <div class="location-card">
+        <span class="loc-dot"></span>
+        <span id="room-name">South Estate Gate</span>
+      </div>
+      <div class="objective-card">
+        <div class="obj-title" id="chapter-label">CH I · THE LETTER</div>
+        <div class="obj-value"><span id="keys-count">0</span> / 5 <small>KEYS</small></div>
+        <div class="obj-sub" id="objective-text">Read Clara’s letter inside the Grand Foyer</div>
+        <div class="obj-sub notes-line">Notes: <span id="notes-count">0</span> / 6 [J]</div>
+      </div>
+    </div>
+
+    <!-- Top-right Survival Stats -->
+    <div class="hud-top-right">
+      <div class="stat-row">
+        <span class="stat-label">HP</span>
+        <div class="bar"><div id="bar-hp" class="bar-fill hp"></div></div>
+        <span class="stat-num" id="val-hp">100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">STM</span>
+        <div class="bar"><div id="bar-stamina" class="bar-fill stamina"></div></div>
+        <span class="stat-num" id="val-stamina">100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">BAT</span>
+        <div class="bar"><div id="bar-battery" class="bar-fill battery"></div></div>
+        <span class="stat-num" id="val-battery">100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">EMF</span>
+        <div class="bar"><div id="bar-emf" class="bar-fill emf"></div></div>
+        <span class="stat-num" id="val-emf">0.4</span>
+      </div>
+      <div class="inventory-pills">
+        <button id="btn-medikit" class="pill" title="Use Medikit [H]">Med <strong id="count-medikit">2</strong></button>
+        <button id="btn-battery" class="pill" title="Replace Battery [B]">Bat <strong id="count-battery">2</strong></button>
+        <button id="btn-journal" class="pill" title="Journal [J]">Log</button>
+        <button id="btn-pause" class="pill" title="Pause [ESC]">II</button>
+      </div>
+    </div>
+
+    <!-- Bottom keybind hint -->
+    <div class="hud-bottom">
+      <span>WASD Move</span><span>Shift Sprint</span><span>C Crouch</span><span>E Interact</span><span>F Light</span><span>J Journal</span><span>ESC Menu</span><span>F3 Debug</span>
+    </div>
+
+    <!-- Touch controls -->
+    <div id="touch-controls" class="hidden">
+      <div id="joystick-zone"><div id="joystick-knob"></div></div>
+      <div class="touch-actions">
+        <button id="touch-interact" class="touch-btn">E</button>
+        <button id="touch-flashlight" class="touch-btn">F</button>
+        <button id="touch-crouch" class="touch-btn">C</button>
+        <button id="touch-sprint" class="touch-btn">RUN</button>
+      </div>
+    </div>
+
+    <!-- F3 Debug Panel -->
+    <div id="debug-panel" class="hidden">
+      <div class="debug-title">DEBUG TELEMETRY [F3]</div>
+      <div id="debug-content"></div>
+      <div class="debug-buttons">
+        <button id="dbg-courtyard">Courtyard</button>
+        <button id="dbg-foyer">Foyer</button>
+        <button id="dbg-chapel">Chapel</button>
+        <button id="dbg-upstairs">2F Gallery</button>
+        <button id="dbg-graveyard">Graveyard</button>
+        <button id="dbg-crypt">Crypt</button>
+        <button id="dbg-givekey">+1 Key</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Readable Note / Lore Parchment Overlay -->
+  <div id="note-modal" class="hidden modal-overlay">
+    <div class="parchment-card">
+      <div class="eyebrow" id="note-loc">Grand Foyer</div>
+      <h2 id="note-title">Clara's Torn Letter</h2>
+      <p id="note-body"></p>
+      <button id="note-close" class="primary-btn">CONTINUE [E]</button>
+    </div>
+  </div>
+
+  <!-- Journal Archive Overlay [J] -->
+  <div id="journal-modal" class="hidden modal-overlay">
+    <div class="modal-card wide">
+      <div class="eyebrow gold">ESTATE JOURNAL</div>
+      <h2>DISCOVERED NOTES</h2>
+      <div id="journal-list" class="journal-list"></div>
+      <button id="journal-close" class="primary-btn">CLOSE [J]</button>
+    </div>
+  </div>
+
+  <!-- Pause Menu -->
+  <div id="pause-screen" class="hidden modal-overlay">
+    <div class="modal-card">
+      <h2>PAUSED</h2>
+      <p class="modal-sub">Blackwood Manor awaits...</p>
+      <div class="settings-group">
+        <label>Master Volume <span id="vol-label">75%</span></label>
+        <input type="range" id="volume-slider" min="0" max="100" value="75" />
+      </div>
+      <div class="settings-group row">
+        <label for="mute-toggle">Mute Audio</label>
+        <input type="checkbox" id="mute-toggle" />
+      </div>
+      <div class="settings-group">
+        <label>Look Sensitivity <span id="sens-label">1.0x</span></label>
+        <input type="range" id="sens-slider" min="0.4" max="2.4" step="0.1" value="1.0" />
+      </div>
+      <div class="settings-group">
+        <label>Graphics Quality <span id="gfx-label">Auto</span></label>
+        <select id="gfx-select">
+          <option value="high">High (Desktop)</option>
+          <option value="balanced" selected>Balanced (Laptop / Tablet)</option>
+          <option value="low">Performance (Mobile)</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button id="resume-button" class="primary-btn">RESUME</button>
+        <button id="pause-restart-button" class="secondary-btn">RESTART</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Caught / Game Over Screen -->
+  <div id="death-screen" class="hidden modal-overlay death">
+    <div class="modal-card">
+      <div class="eyebrow red">CONSUMED BY THE DARK</div>
+      <h2>YOU WERE CAUGHT</h2>
+      <p id="death-reason" class="modal-sub">The Matron claimed your soul.</p>
+      <div class="modal-stats" id="death-stats"></div>
+      <button id="restart-button" class="primary-btn">TRY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- Victory / Escaped Screen -->
+  <div id="win-screen" class="hidden modal-overlay win">
+    <div class="modal-card">
+      <div class="eyebrow gold">THE 1894 CURSE IS BROKEN</div>
+      <h2>YOU ESCAPED</h2>
+      <p class="modal-sub">The Blackwood seal shattered at the altar. You escaped alive — and Clara's name is finally at peace.</p>
+      <div class="modal-stats" id="win-stats"></div>
+      <button id="win-restart-button" class="primary-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- WebGL Error Fallback -->
+  <div id="error-screen" class="hidden modal-overlay">
+    <div class="modal-card">
       <h2>WebGL Not Available</h2>
-      <p>Your browser does not support WebGL, which is required to run this game.</p>
-      <p>Please try a modern browser such as Chrome, Firefox, or Edge.</p>
+      <p class="modal-sub">Please use a modern browser with WebGL enabled (Chrome, Safari, Edge, or Firefox).</p>
     </div>
   </div>
 
